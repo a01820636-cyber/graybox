@@ -1,0 +1,1586 @@
+<!doctype html>
+<html lang="es">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+        <link
+            rel="icon"
+            type="image/png"
+            href="https://cdn-icons-png.flaticon.com/512/5229/5229943.png"
+        />
+
+        <title>Solar Grey-Box · Dimensionamiento Fotovoltaico</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+            rel="stylesheet"
+        />
+        <script src="https://cdn.tailwindcss.com"></script>
+        <script>
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        fontFamily: {
+                            sans: ["Inter", "system-ui", "sans-serif"],
+                            mono: ["JetBrains Mono", "monospace"],
+                        },
+                    },
+                },
+            };
+        </script>
+        <link
+            rel="stylesheet"
+            href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        />
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <style>
+            body {
+                background-color: #ffffff;
+                color: #202124;
+                font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+            }
+            .floating-card {
+                background: #ffffff;
+                border-radius: 8px;
+                box-shadow:
+                    0 2px 8px rgba(0, 0, 0, 0.16),
+                    0 0 1px rgba(0, 0, 0, 0.12);
+            }
+            .surface-card {
+                background: #ffffff;
+                border: 1px solid #dadce0;
+                border-radius: 8px;
+            }
+            .leaflet-control-layers {
+                border: none !important;
+                border-radius: 6px !important;
+                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2) !important;
+                font-family: "Inter", sans-serif;
+                font-size: 11px;
+            }
+            .leaflet-control-zoom {
+                border: none !important;
+                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2) !important;
+            }
+        </style>
+    </head>
+    <body
+        class="min-h-screen antialiased selection:bg-blue-100 selection:text-blue-900"
+    >
+        <!-- Top Bar -->
+        <header
+            class="bg-white border-b border-slate-200 sticky top-0 z-[1000]"
+        >
+            <div
+                class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4"
+            >
+                <!-- Brand -->
+                <div class="flex items-center gap-6 shrink-0">
+                    <a href="#" class="flex items-center gap-2 text-slate-900">
+                        <span
+                            class="text-lg font-semibold tracking-tight text-blue-600"
+                            >Solar</span
+                        >
+                        <span
+                            class="text-lg font-normal tracking-tight text-slate-700"
+                            >Grey-Box</span
+                        >
+                    </a>
+                    <nav
+                        class="hidden md:flex items-center gap-5 text-xs font-medium text-slate-600"
+                    >
+                        <button
+                            type="button"
+                            onclick="irASeccion('seccionAjuste')"
+                            class="hover:text-slate-900 transition"
+                        >
+                            Dimensionamiento
+                        </button>
+                        <button
+                            type="button"
+                            onclick="irASeccion('seccionTecnica')"
+                            class="hover:text-slate-900 transition"
+                        >
+                            Modelo Grey-Box
+                        </button>
+                    </nav>
+                </div>
+
+                <!-- Address Search Input (ArcGIS Live Suggest + Google Maps URL/Coords) -->
+                <div class="relative w-full max-w-md">
+                    <div
+                        class="flex items-center bg-white border border-slate-300 rounded-md shadow-2xs focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/15 transition"
+                    >
+                        <svg
+                            class="w-4 h-4 text-slate-400 ml-3 shrink-0"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                        >
+                            <circle cx="11" cy="11" r="8" />
+                            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                        </svg>
+                        <input
+                            id="direccionInput"
+                            type="text"
+                            autocomplete="off"
+                            placeholder="Busca lugar, calle o pega link/coordenadas de Google Maps"
+                            oninput="manejarInputDireccion()"
+                            onkeydown="
+                                if (event.key === 'Enter') buscarDireccion();
+                            "
+                            class="w-full bg-transparent px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                        />
+                        <button
+                            type="button"
+                            id="btnBuscarDir"
+                            onclick="buscarDireccion()"
+                            class="px-3 py-1.5 mr-1 rounded text-xs font-medium text-blue-600 hover:bg-blue-50 transition shrink-0"
+                        >
+                            Buscar
+                        </button>
+                    </div>
+                    <div
+                        id="resultadosDir"
+                        class="hidden absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-md shadow-xl z-[1100] max-h-56 overflow-y-auto divide-y divide-slate-100 text-xs"
+                    ></div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Hero Full-Width Satellite Map + Floating Summary Cards -->
+        <section
+            class="relative w-full h-[460px] bg-slate-200 border-b border-slate-200"
+        >
+            <div id="map" class="w-full h-full z-10"></div>
+
+            <!-- Left Floating Cards Stack -->
+            <div
+                class="pointer-events-none absolute inset-0 z-[500] max-w-[1440px] mx-auto px-4 sm:px-6 py-5 flex flex-col justify-between"
+            >
+                <div
+                    class="pointer-events-auto w-full max-w-[330px] space-y-2.5"
+                >
+                    <!-- Card 1: Selected Location -->
+                    <div class="floating-card px-4 py-3">
+                        <p class="text-[11px] text-slate-500">
+                            Potencial solar estimado para:
+                        </p>
+                        <p
+                            id="lblUbicacion"
+                            class="text-xs font-semibold text-slate-900 truncate mt-0.5"
+                        >
+                            Pachuca de Soto, Hidalgo (20.1011, -98.7591)
+                        </p>
+                    </div>
+
+                    <!-- Card 2: Irradiance / Solar Resource -->
+                    <div class="floating-card px-4 py-3 flex items-start gap-3">
+                        <div
+                            class="w-8 h-8 rounded-full bg-amber-50 text-amber-500 flex items-center justify-center shrink-0 mt-0.5"
+                        >
+                            <svg
+                                class="w-4 h-4"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                            >
+                                <circle cx="12" cy="12" r="4" />
+                                <path
+                                    d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
+                                />
+                            </svg>
+                        </div>
+                        <div>
+                            <p
+                                id="kpiIrradiancia"
+                                class="text-xs font-semibold text-slate-900"
+                            >
+                                Historial satelital NASA POWER listo
+                            </p>
+                            <p
+                                id="kpiIrradianciaSub"
+                                class="text-[11px] text-slate-500 mt-0.5"
+                            >
+                                20 años diarios · Simulación AR(1) de 1,000 años
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Card 3: Usable Roof Area -->
+                    <div class="floating-card px-4 py-3 flex items-start gap-3">
+                        <div
+                            class="w-8 h-8 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5"
+                        >
+                            <svg
+                                class="w-4 h-4"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                            >
+                                <path
+                                    d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                                />
+                                <polyline points="9 22 9 12 15 12 15 22" />
+                            </svg>
+                        </div>
+                        <div>
+                            <p
+                                id="kpiTecho"
+                                class="text-xs font-semibold text-slate-900"
+                            >
+                                10 m² disponibles para paneles
+                            </p>
+                            <p
+                                id="kpiTechoSub"
+                                class="text-[11px] text-slate-500 mt-0.5"
+                            >
+                                Ajusta el área libre en el panel inferior
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Card 4: Investment & Autonomy -->
+                    <div class="floating-card px-4 py-3 flex items-start gap-3">
+                        <div
+                            class="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5"
+                        >
+                            <svg
+                                class="w-4 h-4"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                            >
+                                <rect
+                                    x="2"
+                                    y="7"
+                                    width="16"
+                                    height="10"
+                                    rx="2"
+                                />
+                                <line x1="22" y1="11" x2="22" y2="13" />
+                            </svg>
+                        </div>
+                        <div>
+                            <p
+                                id="kpiInversion"
+                                class="text-xs font-semibold text-slate-900"
+                            >
+                                Pendiente de cálculo
+                            </p>
+                            <p
+                                id="kpiInversionSub"
+                                class="text-[11px] text-slate-500 mt-0.5"
+                            >
+                                Presiona Calcular para dimensionar el sistema
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Centered Content -->
+        <main class="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-12">
+            <!-- Section 1: Fine-tune Parameters + Recommended System -->
+            <section id="seccionAjuste" class="space-y-6">
+                <div class="text-center max-w-xl mx-auto">
+                    <h1
+                        class="text-xl sm:text-2xl font-normal text-slate-900 tracking-tight"
+                    >
+                        Ajusta tus parámetros para calcular tu sistema ideal.
+                    </h1>
+                    <p class="text-xs text-slate-500 mt-1.5">
+                        Mueve el marcador sobre tu techo en la vista satelital y
+                        define tu consumo eléctrico.
+                    </p>
+                </div>
+
+                <!-- Two Side-by-Side Primary Cards -->
+                <div
+                    class="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch"
+                >
+                    <!-- Left Card: Consumption & Site Inputs -->
+                    <div
+                        class="surface-card p-6 flex flex-col justify-between space-y-5"
+                    >
+                        <div class="space-y-4">
+                            <div class="flex items-center justify-between">
+                                <h2
+                                    class="text-base font-medium text-slate-900"
+                                >
+                                    Tu consumo y espacio
+                                </h2>
+                                <button
+                                    type="button"
+                                    onclick="toggleRecibo()"
+                                    id="toggleReciboText"
+                                    class="text-xs font-medium text-blue-600 hover:text-blue-700"
+                                >
+                                    Calcular con recibo CFE
+                                </button>
+                            </div>
+
+                            <!-- Consumption -->
+                            <div id="boxDiario">
+                                <label
+                                    class="block text-xs text-slate-500 mb-1.5"
+                                    >Consumo diario promedio</label
+                                >
+                                <div class="relative">
+                                    <input
+                                        id="consumoDiario"
+                                        type="number"
+                                        step="0.1"
+                                        value="4.58"
+                                        class="w-full bg-white border border-slate-300 rounded-md pl-3.5 pr-16 py-2.5 font-mono text-sm text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 focus:outline-none"
+                                    />
+                                    <span
+                                        class="absolute right-3.5 top-1/2 -translate-y-1/2 font-mono text-xs text-slate-400"
+                                    >
+                                        kWh/día
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div id="boxBimestral" class="hidden">
+                                <label
+                                    class="block text-xs text-slate-500 mb-1.5"
+                                    >Consumo bimestral en recibo CFE</label
+                                >
+                                <div class="relative">
+                                    <input
+                                        id="consumoBimestral"
+                                        type="number"
+                                        step="1"
+                                        value="275"
+                                        oninput="actualizarDesdeBimestral()"
+                                        class="w-full bg-white border border-slate-300 rounded-md pl-3.5 pr-20 py-2.5 font-mono text-sm text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 focus:outline-none"
+                                    />
+                                    <span
+                                        class="absolute right-3.5 top-1/2 -translate-y-1/2 font-mono text-xs text-slate-400"
+                                    >
+                                        kWh/bim
+                                    </span>
+                                </div>
+                                <p class="text-[11px] text-slate-500 mt-1">
+                                    Equivale a
+                                    <span
+                                        id="equivDiario"
+                                        class="font-mono font-medium text-slate-800"
+                                        >4.58</span
+                                    >
+                                    kWh/día
+                                </p>
+                            </div>
+
+                            <!-- Roof Area + P10 Target -->
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label
+                                        for="areaTecho"
+                                        class="block text-xs text-slate-500 mb-1.5"
+                                    >
+                                        Área libre de techo
+                                    </label>
+                                    <div class="relative">
+                                        <input
+                                            id="areaTecho"
+                                            type="number"
+                                            step="0.5"
+                                            value="10"
+                                            oninput="actualizarTextoTecho()"
+                                            class="w-full bg-white border border-slate-300 rounded-md pl-3 pr-9 py-2 font-mono text-sm text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 focus:outline-none"
+                                        />
+                                        <span
+                                            class="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-xs text-slate-400"
+                                        >
+                                            m²
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label
+                                        for="metaAutonomia"
+                                        class="block text-xs text-slate-500 mb-1.5"
+                                    >
+                                        Meta autonomía P10
+                                    </label>
+                                    <div class="relative">
+                                        <input
+                                            id="metaAutonomia"
+                                            type="number"
+                                            step="1"
+                                            min="70"
+                                            max="100"
+                                            value="95"
+                                            class="w-full bg-white border border-slate-300 rounded-md pl-3 pr-8 py-2 font-mono text-sm text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 focus:outline-none"
+                                        />
+                                        <span
+                                            class="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-xs text-slate-400"
+                                        >
+                                            %
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Coordinates & Custom Hardware Collapsible -->
+                            <div
+                                class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs"
+                            >
+                                <div
+                                    class="flex items-center gap-2 font-mono text-[11px] text-slate-500"
+                                >
+                                    <span>Lat:</span>
+                                    <input
+                                        id="latInput"
+                                        type="number"
+                                        step="0.0001"
+                                        value="20.1011"
+                                        onchange="sincronizarMapaDesdeInputs()"
+                                        class="w-20 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5 text-slate-800"
+                                    />
+                                    <span>Lon:</span>
+                                    <input
+                                        id="lonInput"
+                                        type="number"
+                                        step="0.0001"
+                                        value="-98.7591"
+                                        onchange="sincronizarMapaDesdeInputs()"
+                                        class="w-20 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5 text-slate-800"
+                                    />
+                                </div>
+                                <button
+                                    type="button"
+                                    onclick="toggleCustomHardware()"
+                                    class="font-medium text-slate-700 hover:text-blue-600"
+                                >
+                                    + Equipo propio
+                                </button>
+                            </div>
+
+                            <!-- Custom Hardware Drawer -->
+                            <div
+                                id="boxCustomHardware"
+                                class="hidden p-3.5 rounded-md bg-slate-50 border border-slate-200 space-y-3"
+                            >
+                                <div class="flex items-center justify-between">
+                                    <span
+                                        class="text-xs font-medium text-slate-700"
+                                        >Equipo personalizado</span
+                                    >
+                                    <button
+                                        type="button"
+                                        onclick="limpiarCustomHardware()"
+                                        class="text-[11px] text-slate-400 hover:text-red-600"
+                                    >
+                                        Limpiar
+                                    </button>
+                                </div>
+                                <div class="space-y-1.5">
+                                    <label
+                                        class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
+                                    >
+                                        <input
+                                            id="chkPanelCustom"
+                                            type="checkbox"
+                                            class="rounded border-slate-300 text-blue-600"
+                                        />
+                                        Panel propio
+                                    </label>
+                                    <div class="grid grid-cols-3 gap-2">
+                                        <input
+                                            id="customPanelW"
+                                            type="number"
+                                            placeholder="Watts (ej. 580)"
+                                            class="bg-white border border-slate-300 rounded px-2 py-1.5 font-mono text-xs"
+                                        />
+                                        <input
+                                            id="customPanelM2"
+                                            type="number"
+                                            step="0.01"
+                                            placeholder="Área m² (2.5)"
+                                            class="bg-white border border-slate-300 rounded px-2 py-1.5 font-mono text-xs"
+                                        />
+                                        <input
+                                            id="customPanelMxn"
+                                            type="number"
+                                            placeholder="Precio MXN"
+                                            class="bg-white border border-slate-300 rounded px-2 py-1.5 font-mono text-xs"
+                                        />
+                                    </div>
+                                </div>
+                                <div
+                                    class="space-y-1.5 pt-2 border-t border-slate-200"
+                                >
+                                    <label
+                                        class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
+                                    >
+                                        <input
+                                            id="chkBatCustom"
+                                            type="checkbox"
+                                            class="rounded border-slate-300 text-blue-600"
+                                        />
+                                        Batería propia
+                                    </label>
+                                    <div class="grid grid-cols-3 gap-2">
+                                        <input
+                                            id="customBatKwh"
+                                            type="number"
+                                            step="0.1"
+                                            placeholder="kWh (ej. 5.12)"
+                                            class="bg-white border border-slate-300 rounded px-2 py-1.5 font-mono text-xs"
+                                        />
+                                        <input
+                                            id="customBatDod"
+                                            type="number"
+                                            value="90"
+                                            placeholder="DoD %"
+                                            class="bg-white border border-slate-300 rounded px-2 py-1.5 font-mono text-xs"
+                                        />
+                                        <input
+                                            id="customBatMxn"
+                                            type="number"
+                                            placeholder="Precio MXN"
+                                            class="bg-white border border-slate-300 rounded px-2 py-1.5 font-mono text-xs"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button
+                            id="btnSimular"
+                            onclick="ejecutarSimulacion()"
+                            class="w-full py-2.5 px-4 rounded-md bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-semibold tracking-wide shadow-2xs transition cursor-pointer"
+                        >
+                            Calcular instalación recomendada
+                        </button>
+                    </div>
+
+                    <!-- Right Card: Recommended Solar Installation -->
+                    <div
+                        id="cardRecomendada"
+                        class="surface-card p-6 flex flex-col justify-between"
+                    >
+                        <div>
+                            <div
+                                class="flex items-center justify-between gap-2"
+                            >
+                                <h2
+                                    class="text-base font-medium text-slate-900"
+                                >
+                                    Instalación solar recomendada
+                                </h2>
+                                <span
+                                    id="badgeMetaCard"
+                                    class="hidden px-2 py-0.5 rounded text-[11px] font-medium"
+                                ></span>
+                            </div>
+                            <p
+                                id="descRecomendada"
+                                class="text-xs text-slate-500 mt-1.5 leading-relaxed"
+                            >
+                                Dimensionado con 20 años de datos satelitales
+                                NASA POWER y 1,000 escenarios estocásticos de
+                                nubosidad.
+                            </p>
+                        </div>
+
+                        <div id="contenidoRecomendada" class="py-6 text-center">
+                            <p
+                                class="font-mono text-3xl font-semibold text-slate-300"
+                            >
+                                — kWp
+                            </p>
+                            <p class="text-xs text-slate-400 mt-1">
+                                Ejecuta el cálculo para ver el arreglo óptimo
+                            </p>
+                        </div>
+
+                        <div
+                            id="footerRecomendada"
+                            class="pt-4 border-t border-slate-100 grid grid-cols-3 gap-2 text-center"
+                        >
+                            <div>
+                                <span class="block text-[11px] text-slate-400"
+                                    >Inversión</span
+                                >
+                                <span
+                                    class="font-mono text-xs font-semibold text-slate-400"
+                                    >—</span
+                                >
+                            </div>
+                            <div>
+                                <span class="block text-[11px] text-slate-400"
+                                    >Autonomía P10</span
+                                >
+                                <span
+                                    class="font-mono text-xs font-semibold text-slate-400"
+                                    >—</span
+                                >
+                            </div>
+                            <div>
+                                <span class="block text-[11px] text-slate-400"
+                                    >Autonomía P50</span
+                                >
+                                <span
+                                    class="font-mono text-xs font-semibold text-slate-400"
+                                    >—</span
+                                >
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Section 2: Comparative Ranking Table -->
+            <section id="seccionTabla" class="hidden space-y-3">
+                <div
+                    class="flex flex-wrap items-baseline justify-between gap-2"
+                >
+                    <div>
+                        <h2 class="text-base font-medium text-slate-900">
+                            Comparativa de configuraciones viables
+                        </h2>
+                        <p class="text-xs text-slate-500">
+                            Haz clic en cualquier opción para actualizar la
+                            tarjeta superior y su curva de batería.
+                        </p>
+                    </div>
+                    <span
+                        id="lblOpcionActiva"
+                        class="font-mono text-xs text-slate-500"
+                        >Opción #1 seleccionada</span
+                    >
+                </div>
+
+                <div class="surface-card overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr
+                                    class="bg-slate-50 border-b border-slate-200 text-[11px] font-medium text-slate-500"
+                                >
+                                    <th class="py-3 px-4">
+                                        Paneles fotovoltaicos
+                                    </th>
+                                    <th class="py-3 px-3">Banco de baterías</th>
+                                    <th class="py-3 px-3">Área</th>
+                                    <th class="py-3 px-3">Autonomía P10</th>
+                                    <th class="py-3 px-3">Autonomía P50</th>
+                                    <th class="py-3 px-4 text-right">
+                                        Inversión est.
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody
+                                id="tablaOpciones"
+                                class="divide-y divide-slate-200 text-xs"
+                            ></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Section 3: Technical Grey-Box Telemetry & Battery State of Charge -->
+            <section
+                id="seccionTecnica"
+                class="hidden space-y-6 pt-4 border-t border-slate-200"
+            >
+                <div
+                    class="flex flex-wrap items-baseline justify-between gap-2"
+                >
+                    <div>
+                        <h2 class="text-base font-medium text-slate-900">
+                            Telemetría del modelo Grey-Box
+                        </h2>
+                        <p class="text-xs text-slate-500">
+                            Validación climática Ridge + AR(1) y dinámica diaria
+                            de almacenamiento
+                        </p>
+                    </div>
+                    <div
+                        id="metricasInline"
+                        class="flex flex-wrap gap-3 font-mono text-xs text-slate-600"
+                    ></div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- Chart 1: Irradiance -->
+                    <div class="surface-card p-5">
+                        <div class="flex items-baseline justify-between mb-3">
+                            <h3 class="text-xs font-semibold text-slate-900">
+                                Pronóstico de irradiancia (365 días)
+                            </h3>
+                            <span class="font-mono text-[11px] text-slate-400"
+                                >kWh/m²/día</span
+                            >
+                        </div>
+                        <div class="h-60">
+                            <canvas id="graficaSolar"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Chart 2: Daily Battery SoC ("Tinaco") -->
+                    <div class="surface-card p-5">
+                        <div
+                            class="flex items-baseline justify-between gap-2 mb-3"
+                        >
+                            <div>
+                                <h3
+                                    class="text-xs font-semibold text-slate-900"
+                                >
+                                    Comportamiento diario de batería (SoC)
+                                </h3>
+                                <p
+                                    id="subtituloTinaco"
+                                    class="text-[11px] text-slate-500 truncate max-w-xs"
+                                ></p>
+                            </div>
+                            <span class="font-mono text-[11px] text-slate-400"
+                                >% Carga</span
+                            >
+                        </div>
+                        <div class="h-60">
+                            <canvas id="graficaTinaco"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <script>
+            // =========================================================================
+            // 1. MAPA SATELITAL ESRI + CALLES OSM
+            // =========================================================================
+            const capaSatelite = L.tileLayer(
+                "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+                {
+                    maxZoom: 19,
+                    attribution: "Tiles &copy; Esri",
+                },
+            );
+
+            const capaCalles = L.tileLayer(
+                "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                {
+                    maxZoom: 19,
+                    attribution: "&copy; OpenStreetMap",
+                },
+            );
+
+            const map = L.map("map", {
+                center: [20.1011, -98.7591],
+                zoom: 17,
+                layers: [capaSatelite],
+                scrollWheelZoom: false,
+            });
+
+            L.control
+                .layers({ Satélite: capaSatelite, Mapa: capaCalles }, null, {
+                    position: "bottomright",
+                    collapsed: false,
+                })
+                .addTo(map);
+
+            const marker = L.marker([20.1011, -98.7591], {
+                draggable: true,
+            }).addTo(map);
+
+            function actualizarCoords(
+                lat,
+                lng,
+                centrar = false,
+                zoom = null,
+                etiqueta = null,
+            ) {
+                const latF = Number(lat).toFixed(4);
+                const lngF = Number(lng).toFixed(4);
+                document.getElementById("latInput").value = latF;
+                document.getElementById("lonInput").value = lngF;
+                marker.setLatLng([lat, lng]);
+                document.getElementById("lblUbicacion").textContent = etiqueta
+                    ? `${etiqueta} (${latF}, ${lngF})`
+                    : `Coordenadas (${latF}, ${lngF})`;
+                if (centrar) map.setView([lat, lng], zoom || map.getZoom());
+            }
+
+            function sincronizarMapaDesdeInputs() {
+                const lat = parseFloat(
+                    document.getElementById("latInput").value,
+                );
+                const lng = parseFloat(
+                    document.getElementById("lonInput").value,
+                );
+                if (!isNaN(lat) && !isNaN(lng))
+                    actualizarCoords(lat, lng, true);
+            }
+
+            map.on("click", (e) =>
+                actualizarCoords(e.latlng.lat, e.latlng.lng),
+            );
+            marker.on("dragend", () => {
+                const pos = marker.getLatLng();
+                actualizarCoords(pos.lat, pos.lng);
+            });
+
+            function irASeccion(id) {
+                const el = document.getElementById(id);
+                if (el && !el.classList.contains("hidden")) {
+                    el.scrollIntoView({ behavior: "smooth", block: "start" });
+                }
+            }
+
+            // =========================================================================
+            // 2. BUSCADOR INTELIGENTE (GOOGLE MAPS URL/COORDS + ARCGIS + OSM)
+            // =========================================================================
+            let timerBusqueda = null;
+            let sugerenciasActuales = [];
+
+            function intentarExtraerCoordsGoogle(texto) {
+                const matchArroba = texto.match(
+                    /@(-?\d+\.\d+),\s*(-?\d+\.\d+)/,
+                );
+                if (matchArroba) {
+                    return {
+                        lat: parseFloat(matchArroba[1]),
+                        lon: parseFloat(matchArroba[2]),
+                        fuente: "Enlace de Google Maps",
+                    };
+                }
+                const matchPin = texto.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+                if (matchPin) {
+                    return {
+                        lat: parseFloat(matchPin[1]),
+                        lon: parseFloat(matchPin[2]),
+                        fuente: "Pin exacto de Google Maps",
+                    };
+                }
+                const matchDirecto = texto
+                    .trim()
+                    .match(/^(-?\d{1,2}\.\d+)[,\s]+(-?\d{1,3}\.\d+)$/);
+                if (matchDirecto) {
+                    return {
+                        lat: parseFloat(matchDirecto[1]),
+                        lon: parseFloat(matchDirecto[2]),
+                        fuente: "Coordenadas directas",
+                    };
+                }
+                return null;
+            }
+
+            function manejarInputDireccion() {
+                const query = document
+                    .getElementById("direccionInput")
+                    .value.trim();
+                const lista = document.getElementById("resultadosDir");
+
+                const extraido = intentarExtraerCoordsGoogle(query);
+                if (extraido) {
+                    lista.classList.add("hidden");
+                    actualizarCoords(
+                        extraido.lat,
+                        extraido.lon,
+                        true,
+                        18,
+                        extraido.fuente,
+                    );
+                    return;
+                }
+
+                clearTimeout(timerBusqueda);
+                if (query.length < 3) {
+                    lista.classList.add("hidden");
+                    return;
+                }
+
+                timerBusqueda = setTimeout(() => cargarSugerencias(query), 280);
+            }
+
+            async function cargarSugerencias(rawQuery) {
+                const lista = document.getElementById("resultadosDir");
+                const query = rawQuery.replace(/\bjhon\b/gi, "John");
+
+                try {
+                    const suggestParams = new URLSearchParams({
+                        text: query,
+                        f: "json",
+                        maxSuggestions: 5,
+                        countryCode: "MEX",
+                    });
+                    const resSug = await fetch(
+                        `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/suggest?${suggestParams}`,
+                    );
+                    const dataSug = await resSug.json();
+
+                    if (!dataSug.suggestions || !dataSug.suggestions.length) {
+                        lista.classList.add("hidden");
+                        return;
+                    }
+
+                    sugerenciasActuales = dataSug.suggestions.map((s) => ({
+                        tipo: "arcgis_key",
+                        texto: s.text,
+                        magicKey: s.magicKey,
+                    }));
+
+                    renderizarListaSugerencias();
+                } catch (e) {
+                    console.error("Error en sugerencias:", e);
+                }
+            }
+
+            async function buscarDireccion() {
+                const rawQuery = document
+                    .getElementById("direccionInput")
+                    .value.trim();
+                const lista = document.getElementById("resultadosDir");
+                const btn = document.getElementById("btnBuscarDir");
+                if (!rawQuery) return;
+
+                clearTimeout(timerBusqueda);
+
+                const extraido = intentarExtraerCoordsGoogle(rawQuery);
+                if (extraido) {
+                    lista.classList.add("hidden");
+                    actualizarCoords(
+                        extraido.lat,
+                        extraido.lon,
+                        true,
+                        18,
+                        extraido.fuente,
+                    );
+                    return;
+                }
+
+                const query = rawQuery
+                    .replace(/\bjhon\b/gi, "John")
+                    .replace(/\botel\b/gi, "Hotel");
+
+                btn.disabled = true;
+                btn.textContent = "...";
+                lista.classList.remove("hidden");
+                lista.innerHTML =
+                    '<div class="px-3 py-2.5 text-slate-400">Buscando ubicación...</div>';
+
+                try {
+                    const arcgisUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?${new URLSearchParams(
+                        {
+                            SingleLine: query,
+                            f: "json",
+                            maxLocations: 4,
+                            countryCode: "MEX",
+                        },
+                    )}`;
+
+                    const osmUrl = `https://nominatim.openstreetmap.org/search?${new URLSearchParams(
+                        {
+                            q: query,
+                            format: "json",
+                            countrycodes: "mx",
+                            limit: 4,
+                        },
+                    )}`;
+
+                    const [resArc, resOsm] = await Promise.allSettled([
+                        fetch(arcgisUrl).then((r) => r.json()),
+                        fetch(osmUrl, {
+                            headers: { "Accept-Language": "es" },
+                        }).then((r) => r.json()),
+                    ]);
+
+                    sugerenciasActuales = [];
+
+                    if (
+                        resOsm.status === "fulfilled" &&
+                        Array.isArray(resOsm.value)
+                    ) {
+                        resOsm.value.forEach((item) => {
+                            sugerenciasActuales.push({
+                                tipo: "directo",
+                                texto: item.display_name,
+                                lat: parseFloat(item.lat),
+                                lon: parseFloat(item.lon),
+                            });
+                        });
+                    }
+
+                    if (
+                        resArc.status === "fulfilled" &&
+                        resArc.value.candidates
+                    ) {
+                        resArc.value.candidates.forEach((c) => {
+                            sugerenciasActuales.push({
+                                tipo: "directo",
+                                texto: c.address,
+                                lat: c.location.y,
+                                lon: c.location.x,
+                            });
+                        });
+                    }
+
+                    if (!sugerenciasActuales.length) {
+                        lista.innerHTML =
+                            '<div class="px-3 py-2.5 text-slate-500">Sin resultados. Prueba: <b>Calle Número, Ciudad</b> o pega el enlace de Google Maps.</div>';
+                        return;
+                    }
+
+                    // Si el usuario presionó Enter o "Buscar", salta directo al mejor resultado y muestra las alternativas
+                    await activarItemSugerencia(0, false);
+                    renderizarListaSugerencias();
+                } catch (e) {
+                    lista.innerHTML =
+                        '<div class="px-3 py-2.5 text-red-600">Error de red al buscar ubicación.</div>';
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = "Buscar";
+                }
+            }
+
+            function renderizarListaSugerencias() {
+                const lista = document.getElementById("resultadosDir");
+                lista.innerHTML = "";
+                sugerenciasActuales.forEach((item, idx) => {
+                    const btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className =
+                        "w-full text-left px-3 py-2.5 hover:bg-slate-50 text-slate-700 transition block";
+
+                    const spanTitle = document.createElement("span");
+                    spanTitle.className =
+                        "font-medium text-slate-900 block truncate";
+                    spanTitle.textContent = item.texto;
+                    btn.appendChild(spanTitle);
+
+                    if (item.tipo === "directo") {
+                        const spanSub = document.createElement("span");
+                        spanSub.className =
+                            "font-mono text-[10px] text-slate-400";
+                        spanSub.textContent = `${item.lat.toFixed(5)}, ${item.lon.toFixed(5)}`;
+                        btn.appendChild(spanSub);
+                    }
+
+                    btn.addEventListener("mousedown", async (e) => {
+                        e.preventDefault(); // Evita que el blur/click cierre el menú antes de seleccionar
+                        await activarItemSugerencia(idx, true);
+                    });
+
+                    lista.appendChild(btn);
+                });
+                lista.classList.remove("hidden");
+            }
+
+            async function activarItemSugerencia(idx, ocultarLista = true) {
+                const item = sugerenciasActuales[idx];
+                if (!item) return;
+
+                document.getElementById("direccionInput").value = item.texto;
+                if (ocultarLista) {
+                    document
+                        .getElementById("resultadosDir")
+                        .classList.add("hidden");
+                }
+
+                if (item.tipo === "directo") {
+                    actualizarCoords(item.lat, item.lon, true, 18, item.texto);
+                    return;
+                }
+
+                // Resolver magicKey de ArcGIS enviando también SingleLine (obligatorio para ArcGIS)
+                const params = new URLSearchParams({
+                    SingleLine: item.texto,
+                    magicKey: item.magicKey,
+                    f: "json",
+                    maxLocations: 1,
+                });
+                const res = await fetch(
+                    `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?${params}`,
+                );
+                const data = await res.json();
+                if (data.candidates && data.candidates.length) {
+                    const c = data.candidates[0];
+                    actualizarCoords(
+                        c.location.y,
+                        c.location.x,
+                        true,
+                        18,
+                        c.address,
+                    );
+                }
+            }
+
+            document.addEventListener("click", (e) => {
+                const box = document.getElementById("resultadosDir");
+                const input = document.getElementById("direccionInput");
+                const btn = document.getElementById("btnBuscarDir");
+                if (
+                    !box.contains(e.target) &&
+                    e.target !== input &&
+                    e.target !== btn
+                ) {
+                    box.classList.add("hidden");
+                }
+            });
+
+            // =========================================================================
+            // 3. CONTROLES DE CONSUMO, TECHO Y EQUIPO PROPIO
+            // =========================================================================
+            function actualizarTextoTecho() {
+                const m2 =
+                    parseFloat(document.getElementById("areaTecho").value) || 0;
+                document.getElementById("kpiTecho").textContent =
+                    `${m2} m² disponibles para paneles`;
+            }
+
+            let modoBimestral = false;
+            function toggleRecibo() {
+                modoBimestral = !modoBimestral;
+                document
+                    .getElementById("boxDiario")
+                    .classList.toggle("hidden", modoBimestral);
+                document
+                    .getElementById("boxBimestral")
+                    .classList.toggle("hidden", !modoBimestral);
+                document.getElementById("toggleReciboText").textContent =
+                    modoBimestral
+                        ? "Ingresar kWh/día"
+                        : "Calcular con recibo CFE";
+                if (modoBimestral) actualizarDesdeBimestral();
+            }
+
+            function actualizarDesdeBimestral() {
+                const bim =
+                    parseFloat(
+                        document.getElementById("consumoBimestral").value,
+                    ) || 0;
+                const diario = (bim / 60).toFixed(2);
+                document.getElementById("equivDiario").textContent = diario;
+                document.getElementById("consumoDiario").value = diario;
+            }
+
+            function toggleCustomHardware() {
+                document
+                    .getElementById("boxCustomHardware")
+                    .classList.toggle("hidden");
+            }
+
+            function limpiarCustomHardware() {
+                document.getElementById("chkPanelCustom").checked = false;
+                document.getElementById("chkBatCustom").checked = false;
+                [
+                    "customPanelW",
+                    "customPanelM2",
+                    "customPanelMxn",
+                    "customBatKwh",
+                    "customBatMxn",
+                ].forEach((id) => (document.getElementById(id).value = ""));
+                document.getElementById("customBatDod").value = "90";
+            }
+
+            function obtenerHardwareCustom() {
+                let panel_custom = null;
+                let bateria_custom = null;
+
+                if (document.getElementById("chkPanelCustom").checked) {
+                    const w = parseFloat(
+                        document.getElementById("customPanelW").value,
+                    );
+                    const m2 = parseFloat(
+                        document.getElementById("customPanelM2").value,
+                    );
+                    const mxn = parseFloat(
+                        document.getElementById("customPanelMxn").value,
+                    );
+                    if (w > 0 && m2 > 0 && mxn > 0) {
+                        panel_custom = {
+                            marca: "Propio",
+                            modelo: `Panel ${w}W`,
+                            potencia_kw: w / 1000.0,
+                            area_m2: m2,
+                            precio_mxn: mxn,
+                        };
+                    }
+                }
+
+                if (document.getElementById("chkBatCustom").checked) {
+                    const kwh = parseFloat(
+                        document.getElementById("customBatKwh").value,
+                    );
+                    const dodPct =
+                        parseFloat(
+                            document.getElementById("customBatDod").value,
+                        ) || 90;
+                    const mxn = parseFloat(
+                        document.getElementById("customBatMxn").value,
+                    );
+                    if (kwh > 0 && mxn > 0) {
+                        bateria_custom = {
+                            marca: "Propia",
+                            modelo: `Batería ${kwh} kWh`,
+                            capacidad_kwh: kwh,
+                            dod_max: Math.min(1, Math.max(0.1, dodPct / 100.0)),
+                            precio_mxn: mxn,
+                        };
+                    }
+                }
+
+                return { panel_custom, bateria_custom };
+            }
+
+            // =========================================================================
+            // 4. EJECUCIÓN DE SIMULACIÓN Y ACTUALIZACIÓN DE INTERFAZ
+            // =========================================================================
+            let datosUltimaSim = null;
+            let indiceActivo = 0;
+            let chartSolar = null;
+            let chartTinaco = null;
+
+            async function ejecutarSimulacion() {
+                const btn = document.getElementById("btnSimular");
+                btn.disabled = true;
+                btn.textContent =
+                    "Consultando NASA POWER y simulando 1,000 años...";
+
+                const { panel_custom, bateria_custom } =
+                    obtenerHardwareCustom();
+
+                const payload = {
+                    latitud: parseFloat(
+                        document.getElementById("latInput").value,
+                    ),
+                    longitud: parseFloat(
+                        document.getElementById("lonInput").value,
+                    ),
+                    consumo_diario_kwh: parseFloat(
+                        document.getElementById("consumoDiario").value,
+                    ),
+                    area_techo_m2: parseFloat(
+                        document.getElementById("areaTecho").value,
+                    ),
+                    meta_autonomia: parseFloat(
+                        document.getElementById("metaAutonomia").value,
+                    ),
+                    panel_custom,
+                    bateria_custom,
+                };
+
+                try {
+                    const res = await fetch("/api/recomendar", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload),
+                    });
+                    const data = await res.json();
+                    datosUltimaSim = data;
+                    renderTodo(data);
+                } catch (err) {
+                    alert(`Error al conectar con el servidor: ${err.message}`);
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = "Calcular instalación recomendada";
+                }
+            }
+
+            function renderTodo(data) {
+                if (!data.top_opciones || !data.top_opciones.length) {
+                    document.getElementById("contenidoRecomendada").innerHTML =
+                        '<p class="text-xs font-medium text-red-600">Ningún panel cabe en el área libre especificada.</p>';
+                    return;
+                }
+
+                document
+                    .getElementById("seccionTabla")
+                    .classList.remove("hidden");
+                document
+                    .getElementById("seccionTecnica")
+                    .classList.remove("hidden");
+
+                const promIrr = (
+                    data.curva_solar.p50.reduce((a, b) => a + b, 0) /
+                    data.curva_solar.p50.length
+                ).toFixed(2);
+                const horasSolAnual = Math.round(promIrr * 365);
+                document.getElementById("kpiIrradiancia").textContent =
+                    `${horasSolAnual.toLocaleString("es-MX")} horas de sol pico al año`;
+                document.getElementById("kpiIrradianciaSub").textContent =
+                    `Promedio ${promIrr} kWh/m²/día · MAE ${data.metricas_clima.mae_irr}`;
+
+                const mc = data.metricas_clima;
+                document.getElementById("metricasInline").innerHTML = `
+                <span class="px-2.5 py-1 rounded bg-slate-100">MAE: ${mc.mae_irr} kWh/m²</span>
+                <span class="px-2.5 py-1 rounded bg-slate-100">φ Irr: ${mc.phi_irr}</span>
+                <span class="px-2.5 py-1 rounded bg-slate-100">Irr: [${mc.limites_irr[0]}, ${mc.limites_irr[1]}]</span>
+                <span class="px-2.5 py-1 rounded bg-slate-100">Temp: [${mc.limites_temp[0]}, ${mc.limites_temp[1]}] °C</span>
+            `;
+
+                renderGraficaIrradiancia(data);
+                seleccionarOpcion(0);
+            }
+
+            function seleccionarOpcion(idx) {
+                if (!datosUltimaSim || !datosUltimaSim.top_opciones[idx])
+                    return;
+                indiceActivo = idx;
+                const op = datosUltimaSim.top_opciones[idx];
+
+                document.getElementById("kpiTecho").textContent =
+                    `${op.area_usada_m2} m² utilizados de ${document.getElementById("areaTecho").value} m²`;
+                document.getElementById("kpiTechoSub").textContent =
+                    `${op.n_paneles}× ${op.panel_nombre} (${op.kwp} kWp)`;
+
+                document.getElementById("kpiInversion").textContent =
+                    `$${op.costo_mxn.toLocaleString("es-MX")} MXN inversión`;
+                document.getElementById("kpiInversionSub").textContent =
+                    `${op.autonomia_p10}% autonomía en año nublado (P10)`;
+
+                const badge = document.getElementById("badgeMetaCard");
+                badge.classList.remove("hidden");
+                if (op.cumple_meta) {
+                    badge.className =
+                        "px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200";
+                    badge.textContent = "Cumple meta P10";
+                } else {
+                    badge.className =
+                        "px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200";
+                    badge.textContent = "Limitado por techo";
+                }
+
+                document.getElementById("descRecomendada").textContent =
+                    `Este sistema cubre el ${op.autonomia_p10}% de los días en escenario nublado crítico (P10) y el ${op.autonomia_p50}% en año normal (P50).`;
+
+                document.getElementById("contenidoRecomendada").innerHTML = `
+                <p class="font-mono text-3xl font-semibold text-slate-900">${op.kwp} kWp</p>
+                <p class="text-xs font-medium text-slate-700 mt-1.5">
+                    ${op.n_paneles}× ${op.panel_nombre} + ${op.n_baterias}× ${op.bateria_nombre}
+                </p>
+                <p class="font-mono text-[11px] text-slate-400 mt-0.5">
+                    ${op.capacidad_kwh} kWh banco · ${op.area_usada_m2} m² ocupados
+                </p>
+            `;
+
+                document.getElementById("footerRecomendada").innerHTML = `
+                <div>
+                    <span class="block text-[11px] text-slate-500">Inversión est.</span>
+                    <span class="font-mono text-sm font-semibold text-slate-900">$${op.costo_mxn.toLocaleString("es-MX")}</span>
+                </div>
+                <div>
+                    <span class="block text-[11px] text-slate-500">Autonomía P10</span>
+                    <span class="font-mono text-sm font-semibold ${op.cumple_meta ? "text-emerald-600" : "text-amber-600"}">${op.autonomia_p10}%</span>
+                </div>
+                <div>
+                    <span class="block text-[11px] text-slate-500">Autonomía P50</span>
+                    <span class="font-mono text-sm font-semibold text-slate-900">${op.autonomia_p50}%</span>
+                </div>
+            `;
+
+                document.getElementById("lblOpcionActiva").textContent =
+                    `Opción #${idx + 1} seleccionada`;
+                document.getElementById("subtituloTinaco").textContent =
+                    `Opción #${idx + 1}: ${op.n_paneles}× ${op.panel_nombre} + ${op.n_baterias}× ${op.bateria_nombre} (DoD mín. ${op.soc_min_pct}%)`;
+
+                renderTabla(datosUltimaSim.top_opciones);
+                renderGraficaTinaco(datosUltimaSim.fechas, op);
+            }
+
+            function renderTabla(opciones) {
+                const tbody = document.getElementById("tablaOpciones");
+                tbody.innerHTML = opciones
+                    .map((op, idx) => {
+                        const activa = idx === indiceActivo;
+                        const tagPropio = op.es_custom
+                            ? '<span class="ml-1.5 px-1.5 py-0.5 text-[10px] font-mono rounded bg-slate-100 text-slate-700 border border-slate-200">Propio</span>'
+                            : "";
+                        return `
+                        <tr
+                            onclick="seleccionarOpcion(${idx})"
+                            class="cursor-pointer transition ${activa ? "bg-blue-50/70" : "hover:bg-slate-50"}"
+                        >
+                            <td class="py-3 px-4 font-medium text-slate-900">
+                                <span class="font-mono text-slate-400 mr-1.5">${idx + 1}.</span>
+                                <span class="font-mono font-semibold">${op.n_paneles}×</span> ${op.panel_nombre}
+                                ${tagPropio}
+                            </td>
+                            <td class="py-3 px-3 text-slate-600">
+                                <span class="font-mono font-medium text-slate-800">${op.n_baterias}×</span> ${op.bateria_nombre}
+                            </td>
+                            <td class="py-3 px-3 font-mono text-slate-500">${op.area_usada_m2} m²</td>
+                            <td class="py-3 px-3 font-mono font-semibold ${op.cumple_meta ? "text-emerald-600" : "text-amber-600"}">
+                                ${op.autonomia_p10}%
+                            </td>
+                            <td class="py-3 px-3 font-mono text-slate-700">${op.autonomia_p50}%</td>
+                            <td class="py-3 px-4 text-right font-mono font-semibold text-slate-900">
+                                $${op.costo_mxn.toLocaleString("es-MX")}
+                            </td>
+                        </tr>
+                    `;
+                    })
+                    .join("");
+            }
+
+            function renderGraficaIrradiancia(data) {
+                const ctx = document
+                    .getElementById("graficaSolar")
+                    .getContext("2d");
+                if (chartSolar) chartSolar.destroy();
+
+                chartSolar = new Chart(ctx, {
+                    type: "line",
+                    data: {
+                        labels: data.fechas,
+                        datasets: [
+                            {
+                                label: "Percentil 90",
+                                data: data.curva_solar.p90,
+                                borderColor: "rgba(37, 99, 235, 0.25)",
+                                backgroundColor: "rgba(37, 99, 235, 0.08)",
+                                fill: "+2",
+                                pointRadius: 0,
+                                borderWidth: 1,
+                            },
+                            {
+                                label: "Base Ridge",
+                                data: data.curva_solar.base,
+                                borderColor: "#202124",
+                                borderDash: [4, 4],
+                                pointRadius: 0,
+                                borderWidth: 1.5,
+                            },
+                            {
+                                label: "Percentil 10",
+                                data: data.curva_solar.p10,
+                                borderColor: "#1a73e8",
+                                pointRadius: 0,
+                                borderWidth: 1.5,
+                            },
+                        ],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: "index", intersect: false },
+                        plugins: {
+                            legend: {
+                                labels: {
+                                    color: "#3c4043",
+                                    font: { family: "Inter", size: 11 },
+                                    usePointStyle: true,
+                                },
+                            },
+                        },
+                        scales: {
+                            x: {
+                                ticks: {
+                                    color: "#5f6368",
+                                    maxTicksLimit: 12,
+                                    font: {
+                                        family: "JetBrains Mono",
+                                        size: 10,
+                                    },
+                                },
+                                grid: { display: false },
+                            },
+                            y: {
+                                ticks: {
+                                    color: "#5f6368",
+                                    font: {
+                                        family: "JetBrains Mono",
+                                        size: 10,
+                                    },
+                                },
+                                grid: { color: "#f1f3f4" },
+                            },
+                        },
+                    },
+                });
+            }
+
+            function renderGraficaTinaco(fechas, op) {
+                const ctx = document
+                    .getElementById("graficaTinaco")
+                    .getContext("2d");
+                if (chartTinaco) chartTinaco.destroy();
+
+                chartTinaco = new Chart(ctx, {
+                    type: "line",
+                    data: {
+                        labels: fechas,
+                        datasets: [
+                            {
+                                label: "Año Normal (P50)",
+                                data: op.tinaco_p50,
+                                borderColor: "#1e8e3e",
+                                fill: false,
+                                pointRadius: 0,
+                                borderWidth: 1.75,
+                            },
+                            {
+                                label: "Año Nublado (P10)",
+                                data: op.tinaco_p10,
+                                borderColor: "#f9ab00",
+                                pointRadius: 0,
+                                borderWidth: 1.75,
+                            },
+                            {
+                                label: `Límite DoD (${op.soc_min_pct}%)`,
+                                data: Array(fechas.length).fill(op.soc_min_pct),
+                                borderColor: "#d93025",
+                                borderDash: [5, 5],
+                                pointRadius: 0,
+                                borderWidth: 1.25,
+                            },
+                        ],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: "index", intersect: false },
+                        plugins: {
+                            legend: {
+                                labels: {
+                                    color: "#3c4043",
+                                    font: { family: "Inter", size: 11 },
+                                    usePointStyle: true,
+                                },
+                            },
+                        },
+                        scales: {
+                            x: {
+                                ticks: {
+                                    color: "#5f6368",
+                                    maxTicksLimit: 12,
+                                    font: {
+                                        family: "JetBrains Mono",
+                                        size: 10,
+                                    },
+                                },
+                                grid: { display: false },
+                            },
+                            y: {
+                                min: 0,
+                                max: 105,
+                                ticks: {
+                                    color: "#5f6368",
+                                    font: {
+                                        family: "JetBrains Mono",
+                                        size: 10,
+                                    },
+                                },
+                                grid: { color: "#f1f3f4" },
+                            },
+                        },
+                    },
+                });
+            }
+        </script>
+    </body>
+</html>

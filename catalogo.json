@@ -1,0 +1,73 @@
+{
+    "factor_espacio_instalacion": 1.15,
+    "paneles": [
+        {
+            "id": "trina_620",
+            "marca": "Trina Solar",
+            "modelo": "Vertex S+ 620W",
+            "potencia_kw": 0.62,
+            "area_m2": 2.58,
+            "gamma_temp": -0.0029,
+            "noct": 43.0,
+            "precio_mxn": 3850
+        },
+        {
+            "id": "canadian_550",
+            "marca": "Canadian Solar",
+            "modelo": "HiKu6 550W",
+            "potencia_kw": 0.55,
+            "area_m2": 2.56,
+            "gamma_temp": -0.0034,
+            "noct": 45.0,
+            "precio_mxn": 3250
+        },
+        {
+            "id": "longi_435",
+            "marca": "LONGi Solar",
+            "modelo": "Hi-MO 6 435W (Compacto)",
+            "potencia_kw": 0.435,
+            "area_m2": 1.95,
+            "gamma_temp": -0.0029,
+            "noct": 45.0,
+            "precio_mxn": 2650
+        }
+    ],
+    "baterias": [
+        {
+            "id": "pylontech_48",
+            "marca": "Pylontech",
+            "modelo": "US5000 LiFePO4 4.8 kWh",
+            "capacidad_kwh": 4.8,
+            "dod_max": 0.9,
+            "eficiencia": 0.95,
+            "precio_mxn": 24500
+        },
+        {
+            "id": "growatt_256",
+            "marca": "Growatt",
+            "modelo": "ARK 2.5L-A1 LiFePO4 2.56 kWh",
+            "capacidad_kwh": 2.56,
+            "dod_max": 0.9,
+            "eficiencia": 0.95,
+            "precio_mxn": 14800
+        },
+        {
+            "id": "huawei_50",
+            "marca": "Huawei",
+            "modelo": "LUNA2000-5-S0 LiFePO4 5.0 kWh",
+            "capacidad_kwh": 5.0,
+            "dod_max": 1.0,
+            "eficiencia": 0.95,
+            "precio_mxn": 33900
+        },
+        {
+            "id": "lth_agm_24",
+            "marca": "LTH Solar",
+            "modelo": "AGM Ciclo Profundo 2.4 kWh",
+            "capacidad_kwh": 2.4,
+            "dod_max": 0.5,
+            "eficiencia": 0.85,
+            "precio_mxn": 8500
+        }
+    ]
+}
